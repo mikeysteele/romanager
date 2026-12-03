@@ -107,7 +107,12 @@ export async function getAllowedBrowseRoots(): Promise<Array<{ label: string; pa
   const romsDir = process.env.ROMS_DIR || path.resolve(process.cwd(), "roms");
   allowedRoots.push({ label: "ROMs", path: path.resolve(romsDir) });
 
-  // 2. Project directory
+  // 2. BIOS directory (if configured via env)
+  if (process.env.BIOS_DIR) {
+    allowedRoots.push({ label: "BIOS", path: path.resolve(process.env.BIOS_DIR) });
+  }
+
+  // 3. Project directory
   allowedRoots.push({ label: "Project", path: path.resolve(process.cwd()) });
 
   // 3. User home directory (if readable)
@@ -132,6 +137,10 @@ export async function getAllowedBrowseRoots(): Promise<Array<{ label: string; pa
     const customSaves = await db.select().from(settings).where(eq(settings.key, "saves_dir")).get();
     if (customSaves?.value && fs.existsSync(customSaves.value)) {
       allowedRoots.push({ label: "Configured Saves", path: path.resolve(customSaves.value) });
+    }
+    const customBios = await db.select().from(settings).where(eq(settings.key, "bios_dir")).get();
+    if (customBios?.value && fs.existsSync(customBios.value)) {
+      allowedRoots.push({ label: "Configured BIOS", path: path.resolve(customBios.value) });
     }
   } catch {
     // DB not ready

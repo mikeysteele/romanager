@@ -180,6 +180,86 @@ export class AppSettingsPlatforms extends LitElement {
     .actions {
         margin-top: var(--spacing-2xl);
     }
+    .panel-card {
+        background: var(--color-bg-secondary, #18181f);
+        border: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
+        border-radius: var(--border-radius-lg, 12px);
+        padding: var(--spacing-xl, 24px);
+        margin-bottom: var(--spacing-xl, 24px);
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+    }
+    .card-header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: var(--spacing-lg, 18px);
+        padding-bottom: var(--spacing-md, 14px);
+        border-bottom: 1px solid var(--border-color, rgba(255, 255, 255, 0.06));
+    }
+    .card-icon {
+        font-size: 1.3rem;
+    }
+    .card-title {
+        font-size: 1.15rem;
+        font-weight: 600;
+        color: var(--color-text-primary, #fff);
+        margin: 0;
+    }
+    .form-group {
+        margin-bottom: var(--spacing-lg, 20px);
+    }
+    .form-group label {
+        display: block;
+        margin-bottom: 8px;
+        font-weight: 600;
+        font-size: 0.9rem;
+        color: var(--color-text-primary, #ddd);
+    }
+    .input-row {
+        display: flex;
+        gap: var(--spacing-sm, 8px);
+        align-items: stretch;
+    }
+    .dir-input {
+        flex: 1;
+        padding: 10px 14px;
+        background: var(--color-bg-tertiary, #111116);
+        border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+        border-radius: var(--border-radius-sm, 6px);
+        color: var(--color-text-primary, #fff);
+        font-size: 0.95rem;
+        font-family: monospace;
+    }
+    .dir-input:focus {
+        outline: none;
+        border-color: var(--color-accent-primary, #f5c518);
+        box-shadow: 0 0 0 2px rgba(245, 197, 24, 0.2);
+    }
+    .browse-btn {
+        background: var(--color-bg-tertiary, #262630);
+        color: var(--color-text-primary, #fff);
+        border: 1px solid var(--border-color, rgba(255, 255, 255, 0.14));
+        border-radius: var(--border-radius-sm, 6px);
+        padding: 0 16px;
+        font-size: 0.9rem;
+        font-weight: 600;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+        transition: all 0.15s ease;
+    }
+    .browse-btn:hover {
+        background: rgba(255, 255, 255, 0.15);
+        border-color: rgba(255, 255, 255, 0.3);
+    }
+    .help-text {
+        font-size: 0.85rem;
+        color: var(--color-text-secondary, #999);
+        margin-top: 8px;
+        line-height: 1.45;
+    }
   `;
 
   @state() platforms: PlatformRead[] = [];
@@ -188,6 +268,9 @@ export class AppSettingsPlatforms extends LitElement {
 
   @state() unmappedFiles: Array<{ id: string; path: string; filename: string; size: number }> = [];
   @state() loading: boolean = false;
+  @state() biosDir: string = '';
+  @state() savingBiosDir: boolean = false;
+  @state() isBiosBrowserOpen: boolean = false;
   @state() activePlatformId: string | null = null;
   @state() isDialogOpen: boolean = false;
   
@@ -214,6 +297,7 @@ export class AppSettingsPlatforms extends LitElement {
 
   override connectedCallback() {
       super.connectedCallback();
+      void this.fetchSettings();
       this.fetchPlatforms();
       this.fetchUnmapped();
       globalThis.addEventListener('platforms-updated', this.handlePlatformsUpdated);
@@ -295,6 +379,58 @@ export class AppSettingsPlatforms extends LitElement {
           console.error("Failed to fetch unmapped files", e);
       }
   }
+
+  async fetchSettings() {
+      try {
+          const res = await fetch('/api/settings');
+          if (res.ok) {
+              const settings = await res.json();
+              if (Array.isArray(settings)) {
+                  const biosDirSetting = settings.find((s: { key: string; value: string }) => s.key === 'bios_dir');
+                  if (biosDirSetting) {
+                      this.biosDir = biosDirSetting.value;
+                  }
+              }
+          }
+      } catch (e) {
+          console.error("Failed to fetch settings", e);
+      }
+  }
+
+  async saveBiosDir(e?: Event) {
+      if (e) e.preventDefault();
+      const trimmed = this.biosDir.trim();
+      if (!trimmed) {
+          toast('Please enter a BIOS root directory path', 'error');
+          return;
+      }
+      try {
+          this.savingBiosDir = true;
+          const res = await fetch('/api/settings', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ key: 'bios_dir', value: trimmed }),
+          });
+          if (res.ok) {
+              this.biosDir = trimmed;
+              toast('BIOS root directory saved.', 'success');
+          } else {
+              const body = await res.json().catch(() => ({}));
+              toast(body.error || 'Failed to save BIOS directory', 'error');
+          }
+      } catch (err) {
+          console.error('Failed to save BIOS directory', err);
+          toast('Failed to save BIOS directory', 'error');
+      } finally {
+          this.savingBiosDir = false;
+      }
+  }
+
+  handleBiosFolderSelected = (e: CustomEvent<{ path: string }>) => {
+      this.biosDir = e.detail.path;
+      this.isBiosBrowserOpen = false;
+      toast(`Selected BIOS directory: ${this.biosDir}`, 'info');
+  };
 
   async fetchPlatforms() {
     const showLoadingSpinner = this.platforms.length === 0;
@@ -788,7 +924,41 @@ export class AppSettingsPlatforms extends LitElement {
             </div>
         </ui-page-header>
 
-        
+        <div class="panel-card" data-testid="bios-root-card">
+            <div class="card-header">
+                <span class="card-icon">🧩</span>
+                <h2 class="card-title">BIOS Root Directory</h2>
+            </div>
+
+            <form id="bios-dir-form" @submit=${(e: SubmitEvent) => this.saveBiosDir(e)}>
+                <div class="form-group">
+                    <label for="bios-dir">Server Filesystem Path</label>
+                    <div class="input-row">
+                        <input
+                            type="text"
+                            id="bios-dir"
+                            class="dir-input"
+                            .value=${this.biosDir}
+                            @input=${(e: Event) => this.biosDir = (e.target as HTMLInputElement).value}
+                            placeholder="/path/to/bios (defaults to <ROMS_DIR>/bios or ./bios)"
+                        />
+                        <button type="button" class="browse-btn" @click=${() => this.isBiosBrowserOpen = true}>
+                            <span>📁</span> Browse...
+                        </button>
+                    </div>
+                    <div class="help-text">
+                        Absolute path on the host system where uploaded and managed firmware/BIOS files are stored.
+                    </div>
+                </div>
+
+                <div>
+                    <ui-button type="submit" variant="primary" ?disabled=${this.savingBiosDir || !this.biosDir.trim()}>
+                        ${this.savingBiosDir ? 'Saving...' : 'Save BIOS Directory'}
+                    </ui-button>
+                </div>
+            </form>
+        </div>
+
         ${this.loading ? html`<p>Loading platforms...</p>` : html`
             <div class="platforms-list">
                 ${this.platforms.length === 0 ? html`
@@ -966,6 +1136,13 @@ export class AppSettingsPlatforms extends LitElement {
                 </ui-button>
             </div>
         </ui-dialog>
+
+        <ui-folder-browser
+            .open=${this.isBiosBrowserOpen}
+            .initialPath=${this.biosDir}
+            @folder-selected=${this.handleBiosFolderSelected}
+            @ui-folder-browser-close=${() => this.isBiosBrowserOpen = false}
+        ></ui-folder-browser>
       </div>
     `;
   }

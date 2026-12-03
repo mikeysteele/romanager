@@ -151,3 +151,46 @@ test("AppSettingsPlatforms: opens upload dialog and submits multipart firmware",
 
     document.body.removeChild(el);
 });
+
+test("AppSettingsPlatforms: loads and saves bios_dir setting", async () => {
+    let savedPayload: { key: string; value: string } | null = null;
+
+    globalThis.fetch = ((url: string, options?: RequestInit) => {
+        if (url === "/api/settings" && (!options || options.method === "GET")) {
+            return Promise.resolve({
+                ok: true,
+                json: () => Promise.resolve([{ key: "bios_dir", value: "/mnt/bios" }]),
+            });
+        }
+        if (url === "/api/settings" && options?.method === "POST") {
+            savedPayload = JSON.parse(options.body as string);
+            return Promise.resolve({
+                ok: true,
+                json: () => Promise.resolve({ key: "bios_dir", value: savedPayload?.value }),
+            });
+        }
+        return Promise.resolve({
+            ok: true,
+            json: () => Promise.resolve([]),
+        });
+    }) as unknown as typeof fetch;
+
+    const el = document.createElement("app-settings-platforms") as AppSettingsPlatforms;
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await new Promise((r) => setTimeout(r, 20));
+    await el.updateComplete;
+
+    const biosInput = el.shadowRoot?.querySelector("#bios-dir") as HTMLInputElement;
+    assertEquals(!!biosInput, true);
+    assertEquals(biosInput.value, "/mnt/bios");
+
+    el.biosDir = "/mnt/custom-bios";
+    await el.saveBiosDir(new Event("submit"));
+    await el.updateComplete;
+
+    assertEquals(savedPayload, { key: "bios_dir", value: "/mnt/custom-bios" });
+    assertEquals(el.biosDir, "/mnt/custom-bios");
+
+    document.body.removeChild(el);
+});
